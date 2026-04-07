@@ -1,0 +1,224 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (required)
+    //   - username: string (required)
+    //   - avatarUrl: string (optional)
+    //   - role: string (required, enum: ['admin', 'user'])
+    //
+    // Collection: notes
+    // Document ID: noteId
+    // Fields:
+    //   - userId: string (required)
+    //   - user: map (required)
+    //   - type: string (required, enum: ['text', 'video', 'poll'])
+    //   - text: string (required, max 1000 chars)
+    //   - createdAt: timestamp (required)
+    //   - renoteCount: number (required)
+    //   - replyCount: number (required)
+    //   - poll: map (optional)
+    //   - videoUrl: string (optional)
+    //   - imageUrl: string (optional)
+    //   - gifUrl: string (optional)
+    //   - parentId: string (optional)
+    //   - isFediverse: bool (optional)
+    //   - renoteId: string (optional)
+    //   - renoteNote: map (optional)
+    //   - reactions: map (optional)
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      let isDefaultAdmin1 = 'email' in request.auth.token && request.auth.token.email == "marciotalves@gmail.com";
+      let isDefaultAdmin2 = 'email' in request.auth.token && request.auth.token.email == "loadingnerdyou@gmail.com";
+      let isDefaultAdmin3 = request.auth.uid == "J7yaqnPHSee38hzgB1VvXfTAQpP2";
+      let isDbAdmin = exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      return isAuthenticated() && (isDefaultAdmin1 || isDefaultAdmin2 || isDefaultAdmin3 || isDbAdmin);
+    }
+
+    function isModerator() {
+      return isAdmin(); // For now, simplify to reduce reads. Admin is also moderator.
+    }
+
+    function isUserAdmin(userId) {
+      return isAdmin() || (isAuthenticated() && get(/databases/$(database)/documents/users/$(userId)).data.role == 'admin');
+    }
+
+    function isValidUserFields(data) {
+      return data.keys().hasOnly(['id', 'name', 'username', 'email', 'avatarUrl', 'bannerUrl', 'bio', 'socialLinks', 'role', 'verified', 'followersCount', 'followingCount', 'isBanned', 'bannedUntil', 'status', 'lastSeen', 'badgeType', 'showBadge', 'theme', 'isOnline', 'createdAt', 'updatedAt', 'statusPreference', 'badgeUrl', 'isFaciallyVerified', 'birthDate']) &&
+             (!('name' in data) || (data.name is string && data.name.size() > 0 && data.name.size() < 50)) &&
+             (!('username' in data) || (data.username is string && data.username.size() > 0 && data.username.size() < 20)) &&
+             (!('role' in data) || (data.role in ['admin', 'moderator', 'user', 'influencer'])) &&
+             (!('badgeUrl' in data) || (data.badgeUrl is string && data.badgeUrl.size() < 2000)) &&
+             (!('createdAt' in data) || data.createdAt == resource.data.createdAt);
+    }
+
+    function isValidUserCreate(data) {
+      return data.keys().hasAll(['id', 'name', 'username']) &&
+             isValidUserFields(data) &&
+             data.id is string && data.id == request.auth.uid &&
+             (data.role in ['admin', 'moderator', 'user', 'influencer']);
+    }
+
+    function isValidUserUpdate(data) {
+      return isValidUserFields(data) && (!('id' in data) || (data.id is string && data.id == request.auth.uid));
+    }
+
+    function isValidAdminUserUpdate(data) {
+      return isValidUserFields(data) && (!('id' in data) || (data.id is string));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'name', 'username']) &&
+             data.keys().hasOnly(['id', 'name', 'username', 'email', 'avatarUrl', 'bannerUrl', 'bio', 'socialLinks', 'role', 'verified', 'followersCount', 'followingCount', 'isBanned', 'bannedUntil', 'status', 'lastSeen', 'badgeType', 'showBadge', 'theme', 'isOnline', 'createdAt', 'updatedAt', 'statusPreference', 'badgeUrl', 'isFaciallyVerified', 'birthDate']) &&
+             data.id is string && data.id == request.auth.uid &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 50 &&
+             data.username is string && data.username.size() > 0 && data.username.size() < 20 &&
+             (data.role in ['admin', 'moderator', 'user', 'influencer']);
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterId', 'targetId', 'targetType', 'reason', 'status', 'createdAt']) &&
+             data.keys().hasOnly(['reporterId', 'reporterName', 'targetId', 'targetType', 'reason', 'status', 'createdAt', 'details']) &&
+             data.reporterId == request.auth.uid &&
+             data.targetType in ['note', 'user', 'message'] &&
+             data.status in ['pending', 'resolved', 'dismissed'] &&
+             data.reason is string && data.reason.size() > 0 && data.reason.size() < 1000 &&
+             (!('reporterName' in data) || data.reporterName == null || (data.reporterName is string && data.reporterName.size() < 100)) &&
+             data.createdAt is timestamp &&
+             (!('details' in data) || data.details == null || data.details is map);
+    }
+
+    function isValidNote(data) {
+      let allowedFields = [
+        'userId', 'user', 'type', 'text', 'createdAt', 'renoteCount', 'replyCount', 
+        'poll', 'videoUrl', 'imageUrl', 'gifUrl', 'parentId', 'isFediverse', 
+        'renoteId', 'renoteNote', 'reactions'
+      ];
+      let requiredFields = ['userId', 'user', 'type', 'text', 'createdAt', 'renoteCount', 'replyCount'];
+      
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.userId == request.auth.uid &&
+             data.type in ['text', 'video', 'poll', 'gif'] &&
+             data.text is string && data.text.size() <= 1000 &&
+             data.createdAt is timestamp &&
+             data.renoteCount is number &&
+             data.replyCount is number &&
+             (!('videoUrl' in data) || data.videoUrl == null || data.videoUrl is string) &&
+             (!('imageUrl' in data) || data.imageUrl == null || data.imageUrl is string) &&
+             (!('gifUrl' in data) || data.gifUrl == null || data.gifUrl is string) &&
+             (!('parentId' in data) || data.parentId == null || data.parentId is string) &&
+             (!('isFediverse' in data) || data.isFediverse is bool) &&
+             (!('renoteId' in data) || data.renoteId == null || data.renoteId is string) &&
+             (!('renoteNote' in data) || data.renoteNote == null || data.renoteNote is map) &&
+             (!('poll' in data) || data.poll == null || data.poll is map) &&
+             (!('reactions' in data) || data.reactions is map) &&
+             data.user is map &&
+             data.user.id == request.auth.uid;
+    }
+
+    function isValidStory(data) {
+      return data.keys().hasAll(['userId', 'user', 'imageUrl', 'createdAt', 'expiresAt']) &&
+             data.keys().hasOnly(['userId', 'user', 'imageUrl', 'createdAt', 'expiresAt']) &&
+             data.userId == request.auth.uid &&
+             data.imageUrl is string &&
+             data.createdAt is timestamp &&
+             data.expiresAt is string &&
+             data.user is map &&
+             data.user.id == request.auth.uid;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderId', 'receiverId', 'participants', 'text', 'createdAt', 'read']) &&
+             data.keys().hasOnly(['senderId', 'receiverId', 'participants', 'text', 'createdAt', 'read', 'imageUrl']) &&
+             data.senderId == request.auth.uid &&
+             data.participants.size() == 2 &&
+             data.participants.hasAll([data.senderId, data.receiverId]) &&
+             data.text is string &&
+             data.createdAt is timestamp &&
+             data.read == false;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'fromUser', 'type', 'createdAt', 'read']) &&
+             data.keys().hasOnly(['userId', 'fromUser', 'type', 'createdAt', 'read', 'noteId']) &&
+             data.type in ['like', 'comment', 'share', 'follow', 'report'] &&
+             data.createdAt is timestamp &&
+             data.read == false &&
+             data.fromUser is map &&
+             data.fromUser.id == request.auth.uid;
+    }
+
+    // Collection Rules
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUserCreate(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserUpdate(request.resource.data);
+      allow update: if isAdmin();
+    }
+
+    match /notes/{noteId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidNote(request.resource.data);
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && isValidNote(request.resource.data)) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['renoteCount'])) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replyCount'])) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['poll']))
+      );
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    match /stories/{storyId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidStory(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidNotification(request.resource.data);
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    match /follows/{followId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.followerId == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.followerId == request.auth.uid;
+    }
+
+    match /messages/{messageId} {
+      allow read: if isAuthenticated() && (resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidMessage(request.resource.data);
+      allow update: if isAuthenticated() && (resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid);
+    }
+
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated() && isValidReport(request.resource.data);
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+  }
+}

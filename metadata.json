@@ -1,0 +1,5 @@
+{
+  "name": "Agito",
+  "description": "Uma rede social moderna para conectar pessoas.",
+  "requestFramePermissions": ["camera"]
+}

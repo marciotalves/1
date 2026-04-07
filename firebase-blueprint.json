@@ -1,0 +1,92 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "username": { "type": "string" },
+        "email": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "socialLinks": { "type": "array", "items": { "type": "object" } },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "isBanned": { "type": "boolean" },
+        "bannedUntil": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "username"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "A post or note in the network",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["text", "video", "poll"] },
+        "text": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "poll": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "reactions": { "type": "object" },
+        "renoteCount": { "type": "integer" },
+        "replyCount": { "type": "integer" },
+        "parentId": { "type": "string" }
+      },
+      "required": ["id", "userId", "type", "text", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A chat message between two users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "senderId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "text": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "read": { "type": "boolean" }
+      },
+      "required": ["senderId", "receiverId", "createdAt", "read"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "A report of inappropriate content or behavior",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["note", "user", "message"] },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "details": { "type": "object" }
+      },
+      "required": ["reporterId", "targetId", "targetType", "reason", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users": {
+      "schema": "User",
+      "description": "Collection of user profiles"
+    },
+    "notes": {
+      "schema": "Note",
+      "description": "Collection of notes/posts"
+    },
+    "messages": {
+      "schema": "Message",
+      "description": "Collection of chat messages"
+    },
+    "reports": {
+      "schema": "Report",
+      "description": "Collection of reports"
+    }
+  }
+}

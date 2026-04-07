@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Enable class-based dark mode in Tailwind v4 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    @apply bg-white text-black transition-colors duration-300;
+  }
+
+  html.dark {
+    background-color: #000000 !important;
+    color: #FFFFFF !important;
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-transparent text-inherit;
+  }
+}
+
+/* Global Dark Mode Overrides to handle hardcoded light classes */
+.dark, .dark * {
+  /* Only override if it's a background or text color that should change */
+}
+
+.dark .bg-white,
+.dark .bg-gray-50,
+.dark .bg-gray-100,
+.dark .bg-gray-200,
+.dark .bg-[#F8F9FA],
+.dark .bg-[#E4E3E0] {
+  background-color: #000000 !important;
+}
+
+.dark .text-black,
+.dark .text-[#141414],
+.dark .text-gray-900,
+.dark .text-gray-800,
+.dark .text-gray-700,
+.dark .text-gray-600 {
+  color: #FFFFFF !important;
+}
+
+.dark .border-gray-100,
+.dark .border-gray-200,
+.dark .border-gray-300,
+.dark .border-[#141414]/5,
+.dark .border-[#141414]/10 {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.dark .hover\:bg-gray-50:hover,
+.dark .hover\:bg-gray-100:hover,
+.dark .hover\:bg-[#141414]\/5:hover {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Specific fix for elements that might have inline styles or very specific classes */
+.dark [class*="bg-white"],
+.dark [class*="bg-gray-50"] {
+  background-color: #000000 !important;
+}
+
+.dark [class*="text-black"],
+.dark [class*="text-gray-900"] {
+  color: #FFFFFF !important;
+}
+
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-[#F8F9FA];
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-[#141414]/20 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-[#141414]/40;
+  }
+
+.serif {
+  font-family: 'Georgia', serif;
+}
+
+@keyframes speaker-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+.animate-speaker-pulse {
+  animation: speaker-pulse 0.4s ease-in-out infinite;
+}
+
+@keyframes woofer-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+}
+.animate-woofer {
+  animation: woofer-pulse 0.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes cup-sway {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+.animate-cup-sway {
+  animation: cup-sway 1.5s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+@keyframes splash {
+  0%, 100% { transform: translateY(0) scale(1); opacity: 0; }
+  50% { transform: translateY(-4px) scale(1.2); opacity: 1; }
+}
+.animate-splash {
+  animation: splash 1.5s ease-in-out infinite;
+}
